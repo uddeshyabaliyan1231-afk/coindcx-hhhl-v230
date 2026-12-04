@@ -1,0 +1,14 @@
+
+{
+  "name": "coindcx-v230",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CoinDCX Futures V230 paper trading scanner",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
