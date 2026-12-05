@@ -25,6 +25,7 @@ select,button{background:#0c1425;color:#eaf0ff;border:1px solid var(--line);bord
 button{cursor:pointer;font-weight:700}
 .primary{background:#2359a5}
 .danger{background:#552330}
+button:disabled{opacity:.45;cursor:not-allowed}
 .pill{font-size:11px;padding:4px 8px;border-radius:20px;background:#26334b;color:#c6d4ed}
 .good{color:var(--green)}
 .bad{color:var(--red)}
@@ -57,7 +58,8 @@ Original BUY signal executes SELL/SHORT; original SELL signal executes BUY/LONG.
 Strategy: 5m EMA20/EMA50 trend + 1m HH1 → HL1 → HH2 → HL2
 or LL1 → LH1 → LL2 → LH2.
 Each pivot requires two closed candles on the right.
-Maximum 2 bot positions; 50% available USDT wallet balance per entry; 10x leverage.
+Maximum 2 active positions; 50% available USDT wallet balance margin per entry; 10x leverage.
+Keep this browser tab open for the 5-minute time exit. Exchange-side TP/SL is placed after fill.
 </div>
 
 <section class="grid">
@@ -70,13 +72,13 @@ Maximum 2 bot positions; 50% available USDT wallet balance per entry; 10x levera
 <div class="card">
 <div class="label">Available balance</div>
 <div class="metric" id="available">—</div>
-<small class="muted">Reported by CoinDCX</small>
+<small class="muted">CoinDCX wallet balance field</small>
 </div>
 
 <div class="card">
 <div class="label">Open futures positions</div>
 <div class="metric" id="open">0 / 2</div>
-<small class="muted">Maximum two bot positions</small>
+<small class="muted">Maximum two active positions</small>
 </div>
 
 <div class="card">
@@ -114,8 +116,8 @@ Maximum 2 bot positions; 50% available USDT wallet balance per entry; 10x levera
 </div>
 
 <small class="muted">
-10x · max 2 bot positions · 50% wallet balance margin per order ·
-original 5-minute time exit · exchange-side TP/SL
+10x · max 2 active positions · 50% available wallet balance margin per order ·
+5-minute time exit · exchange-side TP/SL
 </small>
 </section>
 
@@ -135,7 +137,7 @@ original 5-minute time exit · exchange-side TP/SL
 <div class="card">
 <div class="label">Bot orders submitted</div>
 <div class="metric" id="orders">0</div>
-<small class="muted">Successful API responses</small>
+<small class="muted">Accepted order API responses</small>
 </div>
 
 <div class="card">
@@ -223,6 +225,7 @@ let alerts=0;
 let busy=false;
 let orders=0;
 let lastSignalByPair={};
+let executedSignalKeys=new Set();
 let botPositions={};
 let wallet=null;
 let exchangePositions=[];
@@ -237,7 +240,7 @@ Number.isFinite(+n)
 const cash=n=>fmt(n,4)+' USDT';
 
 function say(s,c){
-let d=document.createElement('div');
+const d=document.createElement('div');
 d.textContent=new Date().toLocaleTimeString()+'  '+s;
 if(c)d.className=c;
 el('log').prepend(d);
@@ -246,7 +249,7 @@ el('log').lastChild.remove();
 }
 
 async function api(url,options={}){
-let r=await fetch(url,{
+const r=await fetch(url,{
 cache:'no-store',
 ...options,
 headers:{
@@ -255,7 +258,7 @@ headers:{
 }
 });
 
-let d=await r.json().catch(()=>({}));
+const d=await r.json().catch(()=>({}));
 
 if(!r.ok)
 throw Error(d.error||d.message||'HTTP '+r.status);
@@ -273,18 +276,15 @@ body:JSON.stringify(body)
 function renderAccount(){
 
 if(wallet){
-el('equity').textContent=cash(wallet.balance);
-
-el('available').textContent=cash(
-Math.max(0,Number(wallet.balance||0)-Number(wallet.locked||0))
-);
+el('equity').textContent=cash(wallet.total??wallet.balance);
+el('available').textContent=cash(wallet.available??wallet.balance);
 
 el('walletDetail').textContent=
 'USDT futures wallet · locked '+cash(wallet.locked||0);
 }
 
-let active=exchangePositions.filter(
-p=>Number(p.active_pos||0)!==0
+const active=exchangePositions.filter(
+p=>Math.abs(Number(p.active_pos||0))>0
 );
 
 el('open').textContent=active.length+' / '+MAX;
@@ -307,7 +307,7 @@ ${Number(p.active_pos)>0?'LONG':'SHORT'}
 }
 
 async function refreshAccount(){
-let d=await get('/api/account');
+const d=await get('/api/account');
 wallet=d.wallet||null;
 exchangePositions=Array.isArray(d.positions)?d.positions:[];
 renderAccount();
@@ -326,12 +326,14 @@ tb:+k[9]
 }
 
 function ema(values,period){
-if(values.length<period)return [];
+if(values.length<period)return[];
 
 const k=2/(period+1);
 const out=[];
 
-let v=values.slice(0,period).reduce((s,x)=>s+x,0)/period;
+let v=values.slice(0,period)
+.reduce((s,x)=>s+x,0)/period;
+
 out.push(v);
 
 for(let i=period;i<values.length;i++){
@@ -345,14 +347,14 @@ return out;
 function trend5(a){
 
 if(a.length<55)
-return {dir:'WAIT',ema20:0,ema50:0};
+return{dir:'WAIT',ema20:0,ema50:0};
 
 const closes=a.map(x=>x.c);
 const e20=ema(closes,20);
 const e50=ema(closes,50);
 
 if(e20.length<4||e50.length<4)
-return {dir:'WAIT',ema20:0,ema50:0};
+return{dir:'WAIT',ema20:0,ema50:0};
 
 const a20=e20.at(-1);
 const a50=e50.at(-1);
@@ -361,12 +363,12 @@ const slope20=e20.at(-1)-e20.at(-4);
 const slope50=e50.at(-1)-e50.at(-4);
 
 if(a20>a50&&slope20>0&&slope50>0&&closes.at(-1)>a20)
-return {dir:'UP',ema20:a20,ema50:a50};
+return{dir:'UP',ema20:a20,ema50:a50};
 
 if(a20<a50&&slope20<0&&slope50<0&&closes.at(-1)<a20)
-return {dir:'DOWN',ema20:a20,ema50:a50};
+return{dir:'DOWN',ema20:a20,ema50:a50};
 
-return {dir:'SIDEWAYS',ema20:a20,ema50:a50};
+return{dir:'SIDEWAYS',ema20:a20,ema50:a50};
 }
 
 function confirmedPivots(a){
@@ -427,7 +429,7 @@ return swings;
 function pressureSignal(a,pair,trend){
 
 if(a.length<20||trend.dir==='WAIT')
-return {
+return{
 side:'',
 trend:trend.dir,
 sequence:'Waiting for candles',
@@ -437,14 +439,14 @@ structure:'WAIT'
 const s=confirmedPivots(a).slice(-4);
 
 if(s.length<4)
-return {
+return{
 side:'',
 trend:trend.dir,
 sequence:'Building 4-swing pattern',
 structure:'WAIT'
 };
 
-const [p1,p2,p3,p4]=s;
+const[p1,p2,p3,p4]=s;
 
 const buyPattern=
 p1.type==='H'&&
@@ -466,7 +468,6 @@ const last=a.at(-1);
 
 const buy=trend.dir==='UP'&&buyPattern;
 const sell=trend.dir==='DOWN'&&sellPattern;
-
 const side=buy?'BUY':sell?'SELL':'';
 
 const stop=side
@@ -485,7 +486,7 @@ const seq=buy
 ?'LL1 → LH1 → LL2 → LH2'
 :s.map(x=>x.type+':'+x.p.toPrecision(5)).join(' → ');
 
-return {
+return{
 side,
 trend:trend.dir,
 sequence:seq,
@@ -506,25 +507,34 @@ return String(p).replace(/^B-/,'').replace(/_/g,'');
 
 function positionForPair(pair){
 return exchangePositions.find(
-p=>String(p.pair).toUpperCase()===String(pair).toUpperCase()
-&&Number(p.active_pos||0)!==0
+p=>
+String(p.pair).toUpperCase()===String(pair).toUpperCase()&&
+Math.abs(Number(p.active_pos||0))>0
 );
 }
 
 async function submitSignal(row,sg){
 
+const signalKey=[
+row.exchangePair,
+sg.side,
+sg.signalTime
+].join('|');
+
 if(
+executedSignalKeys.has(signalKey)||
 Object.keys(botPositions).length>=MAX||
 botPositions[row.pair]||
 positionForPair(row.exchangePair)
 )return;
 
+// Lock this signal before network requests to prevent repeated orders.
+executedSignalKeys.add(signalKey);
+
 if(!wallet)await refreshAccount();
 
-const balance=Number(wallet?.balance||0);
-const locked=Number(wallet?.locked||0);
-
-const margin=Math.max(0,balance-locked)*.5;
+const available=Number(wallet?.available??wallet?.balance??0);
+const margin=Math.max(0,available)*.5;
 const quantity=margin*LEV/sg.entry;
 
 if(!(quantity>0&&Number.isFinite(quantity)))
@@ -539,14 +549,16 @@ const result=await post('/api/order/open',{
 symbol:pairToSymbol(row.exchangePair),
 side,
 quantity,
-leverage:LEV
+leverage:LEV,
+signalKey
 });
 
 orders++;
 el('orders').textContent=orders;
 
 say(
-'Market order response received for '+row.pair+' '+side.toUpperCase()+'. Checking fill.',
+'Order accepted by API for '+row.pair+' '+side.toUpperCase()+
+'. Verifying actual position fill.',
 'good'
 );
 
@@ -554,7 +566,7 @@ el('executionNotes').textContent=JSON.stringify(result);
 
 let found=null;
 
-for(let i=0;i<8;i++){
+for(let i=0;i<10;i++){
 
 await new Promise(r=>setTimeout(r,1000));
 await refreshAccount();
@@ -566,14 +578,17 @@ if(found)break;
 }
 
 if(!found){
-say(row.pair+': no filled position found yet; check exchange order history.','bad');
+say(
+row.pair+
+': order response received but position fill is not confirmed. '+
+'Signal locked against duplicate submission; check CoinDCX order history.',
+'bad'
+);
 return;
 }
 
 const entry=Number(found.avg_price||sg.entry);
-
-const actualSide=
-Number(found.active_pos)>0?'BUY':'SELL';
+const actualSide=Number(found.active_pos)>0?'BUY':'SELL';
 
 const stop=actualSide==='BUY'
 ?entry-distance
@@ -583,6 +598,8 @@ const target=actualSide==='BUY'
 ?entry+reward
 :entry-reward;
 
+try{
+
 const tpsl=await post('/api/order/tpsl',{
 id:found.id,
 takeProfit:target,
@@ -590,7 +607,29 @@ stopLoss:stop
 });
 
 if(tpsl&&tpsl.success===false)
-throw Error('Position filled but TP/SL rejected. Protect position immediately.');
+throw Error(JSON.stringify(tpsl));
+
+}catch(e){
+
+say(
+row.pair+
+': TP/SL could not be confirmed. Sending immediate position exit. '+
+e.message,
+'bad'
+);
+
+try{
+await post('/api/order/close',{id:found.id});
+}catch(closeErr){
+say(
+'URGENT: automatic emergency close failed: '+closeErr.message,
+'bad'
+);
+}
+
+await refreshAccount();
+return;
+}
 
 botPositions[row.pair]={
 id:found.id,
@@ -598,7 +637,8 @@ openedAt:Date.now()
 };
 
 say(
-row.pair+' filled '+actualSide+' @ '+fmt(entry)+'; TP/SL request sent.',
+row.pair+' filled '+actualSide+' @ '+fmt(entry)+
+'; TP/SL accepted.',
 'good'
 );
 }
@@ -607,10 +647,12 @@ async function manageBotPositions(){
 
 await refreshAccount();
 
-for(const [pair,m] of Object.entries(botPositions)){
+for(const[pair,m]of Object.entries(botPositions)){
 
 const p=exchangePositions.find(
-x=>String(x.id)===String(m.id)&&Number(x.active_pos||0)!==0
+x=>
+String(x.id)===String(m.id)&&
+Math.abs(Number(x.active_pos||0))>0
 );
 
 if(!p){
@@ -623,7 +665,7 @@ if(Date.now()-m.openedAt>=300000){
 
 await post('/api/order/close',{id:p.id});
 
-say(pair+' 5-minute time-exit sent.','good');
+say(pair+' 5-minute time-exit request sent.','good');
 
 delete botPositions[pair];
 }
@@ -635,12 +677,11 @@ delete botPositions[pair];
 async function scan(){
 
 if(busy)return;
-
 busy=true;
 
 try{
 
-const [info,tickers]=await Promise.all([
+const[info,tickers]=await Promise.all([
 get('/api/exchange-info'),
 get('/api/ticker-24hr')
 ]);
@@ -678,7 +719,7 @@ const symbol=String(product.symbol).toUpperCase();
 
 try{
 
-const [r1,r5]=await Promise.all([
+const[r1,r5]=await Promise.all([
 
 get('/api/klines?symbol='+
 encodeURIComponent(symbol)+
@@ -699,7 +740,7 @@ if(!price)continue;
 
 const row={
 pair:symbol,
-exchangePair:product.symbol,
+exchangePair:product.pair,
 price,
 ...sg
 };
@@ -709,18 +750,15 @@ rows.push(row);
 if(sg.side&&lastSignalByPair[symbol]!==sg.signalTime){
 
 alerts++;
-
 lastSignalByPair[symbol]=sg.signalTime;
 
-say(sg.side+' structure setup '+symbol+': '+sg.confirm);
+say(
+sg.side+' structure setup '+symbol+': '+sg.confirm
+);
 
 }
 
-if(
-sg.side&&
-timer&&
-lastSignalByPair[symbol]===sg.signalTime
-){
+if(sg.side&&timer){
 await submitSignal(row,sg);
 }
 
@@ -788,6 +826,9 @@ const h=await get('/api/health');
 if(!h.liveTradingConfigured)
 throw Error('Server API credentials are not configured.');
 
+await get('/api/exchange-info');
+await get('/api/ticker-24hr');
+
 el('status').textContent='LIVE RUNNING';
 el('start').disabled=true;
 el('stop').disabled=false;
@@ -824,7 +865,8 @@ el('start').disabled=false;
 el('stop').disabled=true;
 
 say(
-'Stopped new entries. Existing exchange SL/TP remains active; browser-based 5-minute exits are no longer monitored.',
+'Stopped new entries. Existing exchange SL/TP remains active. '+
+'Browser-based 5-minute exits are paused; keep bot running to manage timed exits.',
 'bad'
 );
 
