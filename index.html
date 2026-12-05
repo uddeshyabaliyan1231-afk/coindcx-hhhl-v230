@@ -3,275 +3,852 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>V230 — CoinDCX Futures 5m Trend + 1m HH/HL Opposite Entry Bot — Paper</title>
+<title>V230 CoinDCX Futures Live Bot</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--p:#131c30;--line:#283854;--muted:#91a1bb;--green:#26d69a;--red:#ff667a;--blue:#75aaff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eaf0ff;font:14px system-ui,Arial}header{padding:18px 20px;background:#10192b;border-bottom:1px solid var(--line)}h1{font-size:20px;margin:0 0 4px}header small,.muted{color:var(--muted)}main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:14px}.warning{padding:11px;border:1px solid #705b2c;background:#292316;border-radius:9px;color:#f3d99b;font-size:12px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.card,.panel{background:var(--p);border:1px solid var(--line);border-radius:11px;padding:13px;min-width:0}.label{font-size:11px;color:var(--muted);text-transform:uppercase}.metric{font-size:23px;font-weight:750;margin-top:4px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}h2{font-size:15px;margin:0 0 12px}.controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}label{display:grid;gap:4px;font-size:11px;color:var(--muted)}select,button{background:#0c1425;color:#eaf0ff;border:1px solid var(--line);border-radius:7px;padding:9px}button{cursor:pointer;font-weight:700}.primary{background:#2359a5}.danger{background:#552330}.pill{font-size:11px;padding:4px 8px;border-radius:20px;background:#26334b;color:#c6d4ed}.good{color:var(--green)}.bad{color:var(--red)}.table{overflow:auto;max-height:390px}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12px}th,td{text-align:right;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted);position:sticky;top:0;background:var(--p)}th:first-child,td:first-child{text-align:left}.empty{text-align:center;color:var(--muted);padding:20px}.cols{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.log{height:190px;overflow:auto;font:11px/1.6 monospace;color:#c3cee2}.log div{padding:3px 0;border-bottom:1px solid #26334b}@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}}@media(max-width:500px){main{padding:9px}.metric{font-size:19px}}
+:root{color-scheme:dark;--bg:#0b1020;--p:#131c30;--line:#283854;--muted:#91a1bb;--green:#26d69a;--red:#ff667a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#eaf0ff;font:14px system-ui,Arial}
+header{padding:18px 20px;background:#10192b;border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0 0 4px}
+header small,.muted{color:var(--muted)}
+main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:14px}
+.warning{padding:11px;border:1px solid #705b2c;background:#292316;border-radius:9px;color:#f3d99b;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card,.panel{background:var(--p);border:1px solid var(--line);border-radius:11px;padding:13px;min-width:0}
+.label{font-size:11px;color:var(--muted);text-transform:uppercase}
+.metric{font-size:23px;font-weight:750;margin-top:4px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h2{font-size:15px;margin:0 0 12px}
+.controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+label{display:grid;gap:4px;font-size:11px;color:var(--muted)}
+select,button{background:#0c1425;color:#eaf0ff;border:1px solid var(--line);border-radius:7px;padding:9px}
+button{cursor:pointer;font-weight:700}
+.primary{background:#2359a5}
+.danger{background:#552330}
+.pill{font-size:11px;padding:4px 8px;border-radius:20px;background:#26334b;color:#c6d4ed}
+.good{color:var(--green)}
+.bad{color:var(--red)}
+.table{overflow:auto;max-height:390px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12px}
+th,td{text-align:right;padding:9px 7px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);position:sticky;top:0;background:var(--p)}
+th:first-child,td:first-child{text-align:left}
+.empty{text-align:center;color:var(--muted);padding:20px}
+.cols{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}
+.log{height:190px;overflow:auto;font:11px/1.6 monospace;color:#c3cee2}
+.log div{padding:3px 0;border-bottom:1px solid #26334b}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}}
+@media(max-width:500px){main{padding:9px}.metric{font-size:19px}}
 </style>
 </head>
 <body>
+
 <header>
 <h1>CoinDCX Futures 5m Trend + 1m HH/HL Bot — V230</h1>
-<small>CoinDCX Futures · 5m trend filter + 1m HH/HL structure · 10x · Paper only</small>
+<small>CoinDCX USDT perpetual futures · Original V230 rules · 10x · Live execution</small>
 </header>
+
 <main>
-<div class="warning"><b>Paper mode only:</b> no real orders are sent and no API key is requested. Trend-following structure strategy: first identify direction on closed 5-minute candles using EMA20/EMA50 alignment and slope. Original BUY signals are executed as SELL/SHORT, and original SELL signals are executed as BUY/LONG. Signal rules remain unchanged: BUY signals form after HH1 → HL1 → HH2 → HL2; SELL signals form after LL1 → LH1 → LL2 → LH2. Pivot confirmation needs two closed candles on the right. BTC, ETH, SOL and other major coins are excluded. Paper mode only.</div>
+
+<div class="warning">
+<b>LIVE TRADING:</b>
+Start LIVE Bot can place real CoinDCX futures market orders.
+Original BUY signal executes SELL/SHORT; original SELL signal executes BUY/LONG.
+Strategy: 5m EMA20/EMA50 trend + 1m HH1 → HL1 → HH2 → HL2
+or LL1 → LH1 → LL2 → LH2.
+Each pivot requires two closed candles on the right.
+Maximum 2 bot positions; 50% available USDT wallet balance per entry; 10x leverage.
+</div>
 
 <section class="grid">
-<div class="card"><div class="label">Virtual equity</div><div class="metric" id="equity">₹5,000.00</div><small class="muted">Starting capital ₹5,000</small></div>
-<div class="card"><div class="label">Available margin</div><div class="metric" id="available">₹5,000.00</div><small class="muted">Paper wallet</small></div>
-<div class="card"><div class="label">Open positions</div><div class="metric" id="open">0 / 2</div><small class="muted">Maximum two positions · 50% capital margin per order</small></div>
-<div class="card"><div class="label">Realized P&amp;L</div><div class="metric" id="realized">₹0.00</div><small class="muted">After simulated fees</small></div>
+<div class="card">
+<div class="label">USDT wallet balance</div>
+<div class="metric" id="equity">—</div>
+<small class="muted" id="walletDetail">Waiting for account API</small>
+</div>
+
+<div class="card">
+<div class="label">Available balance</div>
+<div class="metric" id="available">—</div>
+<small class="muted">Reported by CoinDCX</small>
+</div>
+
+<div class="card">
+<div class="label">Open futures positions</div>
+<div class="metric" id="open">0 / 2</div>
+<small class="muted">Maximum two bot positions</small>
+</div>
+
+<div class="card">
+<div class="label">Realized P&amp;L</div>
+<div class="metric" id="realized">—</div>
+<small class="muted">Exchange P&amp;L history not connected</small>
+</div>
 </section>
 
 <section class="panel">
-<div class="row"><h2>Controls</h2><span class="pill" id="status">STOPPED</span></div>
-<div class="controls">
-<label>Margin per order<select id="allocation"><option value=".50" selected>50% of capital</option></select></label>
-<label>Scan universe<select id="universe"><option value="20">Top 20 by 24h volume</option><option value="50">Top 50 by 24h volume</option></select></label>
-<label>Polling interval<select id="interval"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select></label>
-<button class="primary" id="start">Start paper bot</button><button class="danger" id="stop" disabled>Stop</button><button id="reset">Reset account</button>
+<div class="row">
+<h2>Live controls</h2>
+<span class="pill" id="status">STOPPED</span>
 </div>
-<small class="muted">10x fixed · isolated-margin simulation · max 2 positions · 50% equity margin per order · up to 100% total margin · fee 0.05% each side</small>
+
+<div class="controls">
+<label>Scan universe
+<select id="universe">
+<option value="20" selected>Top 20 by 24h volume</option>
+<option value="50">Top 50 by 24h volume</option>
+</select>
+</label>
+
+<label>Polling interval
+<select id="interval">
+<option value="15">15 seconds</option>
+<option value="30" selected>30 seconds</option>
+<option value="60">60 seconds</option>
+</select>
+</label>
+
+<button class="primary" id="start">Start LIVE bot</button>
+<button class="danger" id="stop" disabled>Stop new entries</button>
+<button id="refresh">Refresh account</button>
+</div>
+
+<small class="muted">
+10x · max 2 bot positions · 50% wallet balance margin per order ·
+original 5-minute time exit · exchange-side TP/SL
+</small>
 </section>
 
 <section class="grid">
-<div class="card"><div class="label">Pairs scanned</div><div class="metric" id="pairs">—</div><small class="muted" id="scanTime">Waiting</small></div>
-<div class="card"><div class="label">Trend-structure signals</div><div class="metric" id="alerts">0</div><small class="muted">5m trend + 1m swing sequence</small></div>
-<div class="card"><div class="label">Closed trade win rate</div><div class="metric" id="winrate">—</div><small class="muted" id="closed">0 closed trades</small></div>
-<div class="card"><div class="label">Market data</div><div class="metric" id="data">NOT CONNECTED</div><small class="muted" id="detail">Not started</small></div>
+<div class="card">
+<div class="label">Pairs scanned</div>
+<div class="metric" id="pairs">—</div>
+<small class="muted" id="scanTime">Waiting</small>
+</div>
+
+<div class="card">
+<div class="label">Trend-structure signals</div>
+<div class="metric" id="alerts">0</div>
+<small class="muted">5m trend + 1m swing sequence</small>
+</div>
+
+<div class="card">
+<div class="label">Bot orders submitted</div>
+<div class="metric" id="orders">0</div>
+<small class="muted">Successful API responses</small>
+</div>
+
+<div class="card">
+<div class="label">Market data</div>
+<div class="metric" id="data">NOT CONNECTED</div>
+<small class="muted" id="detail">Not started</small>
+</div>
 </section>
 
 <section class="cols">
 <div class="panel">
-<div class="row"><h2>5m trend / 1m structure watchlist</h2><span class="pill">5m trend · 1m HH/HL or LL/LH</span></div>
-<div class="table"><table><thead><tr><th>Pair</th><th>Price</th><th>5m trend</th><th>1m swing sequence</th><th>Structure</th><th>Signal</th></tr></thead><tbody id="watch"><tr><td colspan="6" class="empty">Start scanner to load 5m trend and 1m HH/HL structure data.</td></tr></tbody></table></div>
+<div class="row">
+<h2>5m trend / 1m structure watchlist</h2>
+<span class="pill">Original V230 rules</span>
 </div>
-<div class="panel"><h2>Activity log</h2><div class="log" id="log"><div>Ready. No real orders can be placed by this page.</div></div></div>
+
+<div class="table">
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th>Price</th>
+<th>5m trend</th>
+<th>1m swing sequence</th>
+<th>Structure</th>
+<th>Signal</th>
+</tr>
+</thead>
+<tbody id="watch">
+<tr><td colspan="6" class="empty">Start scanner to load CoinDCX market data.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="panel">
+<h2>Activity log</h2>
+<div class="log" id="log">
+<div>Ready. No order until Start LIVE bot is pressed.</div>
+</div>
+</div>
 </section>
 
 <section class="panel">
-<h2>Open paper positions</h2>
-<div class="table"><table><thead><tr><th>Pair</th><th>Side</th><th>Entry</th><th>Mark</th><th>Stop</th><th>Target</th><th>Qty</th><th>Unrealized P&amp;L</th></tr></thead><tbody id="positions"><tr><td colspan="8" class="empty">No open positions</td></tr></tbody></table></div>
+<h2>Open CoinDCX positions</h2>
+<div class="table">
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th>Side</th>
+<th>Avg entry</th>
+<th>Mark</th>
+<th>Liquidation</th>
+<th>Qty</th>
+<th>Position ID</th>
+</tr>
+</thead>
+<tbody id="positions">
+<tr><td colspan="7" class="empty">No positions loaded</td></tr>
+</tbody>
+</table>
+</div>
 </section>
 
 <section class="panel">
-<h2>Closed paper trades</h2>
-<div class="table"><table><thead><tr><th>Pair</th><th>Side</th><th>Entry</th><th>Exit</th><th>Reason</th><th>P&amp;L</th><th>Time</th></tr></thead><tbody id="history"><tr><td colspan="7" class="empty">No closed trades</td></tr></tbody></table></div>
+<h2>Execution notes</h2>
+<div id="executionNotes" class="muted">No live order submitted.</div>
 </section>
 
-<small class="muted">Prototype v1.0. Keep this tab open. CoinDCX market data is routed through the Node.js backend.</small>
 </main>
 
 <script>
-const START=5000,LEV=10,MAX=2,FEE=.0005;
-let equity=START,realized=0,positions=[],history=[],timer=null,alerts=0,busy=false,lastSignalByPair={};
-const EXCLUDED=new Set(['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','TRXUSDT','LINKUSDT','TONUSDT','BCHUSDT','LTCUSDT','AVAXUSDT','DOTUSDT','ETCUSDT','XLMUSDT']);
+const LEV=10,MAX=2;
+
+const EXCLUDED=new Set([
+'BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT',
+'XRPUSDT','ADAUSDT','DOGEUSDT','TRXUSDT',
+'LINKUSDT','TONUSDT','BCHUSDT','LTCUSDT',
+'AVAXUSDT','DOTUSDT','ETCUSDT','XLMUSDT'
+]);
+
+let timer=null;
+let alerts=0;
+let busy=false;
+let orders=0;
+let lastSignalByPair={};
+let botPositions={};
+let wallet=null;
+let exchangePositions=[];
+
 const el=id=>document.getElementById(id);
-const fmt=(n,d=6)=>Number.isFinite(+n)?(+n).toLocaleString('en-IN',{maximumFractionDigits:d}):'—';
-const cash=n=>'₹'+fmt(n,2);
+
+const fmt=(n,d=6)=>
+Number.isFinite(+n)
+?(+n).toLocaleString('en-IN',{maximumFractionDigits:d})
+:'—';
+
+const cash=n=>fmt(n,4)+' USDT';
 
 function say(s,c){
- let d=document.createElement('div');
- d.textContent=new Date().toLocaleTimeString()+'  '+s;
- if(c)d.className=c;
- el('log').prepend(d);
- while(el('log').children.length>120)el('log').lastChild.remove();
+let d=document.createElement('div');
+d.textContent=new Date().toLocaleTimeString()+'  '+s;
+if(c)d.className=c;
+el('log').prepend(d);
+while(el('log').children.length>120)
+el('log').lastChild.remove();
 }
 
-function pnl(p,price){return (p.side==='BUY'?1:-1)*(price-p.entry)*p.qty}
+async function api(url,options={}){
+let r=await fetch(url,{
+cache:'no-store',
+...options,
+headers:{
+'Content-Type':'application/json',
+...(options.headers||{})
+}
+});
 
-function metrics(){
- let u=positions.reduce((s,p)=>s+pnl(p,p.mark),0),used=positions.reduce((s,p)=>s+p.margin,0);
- el('equity').textContent=cash(equity+u);
- el('available').textContent=cash(Math.max(0,equity-used));
- el('open').textContent=positions.length+' / 2';
- el('realized').textContent=cash(realized);
- el('alerts').textContent=alerts;
- el('closed').textContent=history.length+' closed trades';
- el('winrate').textContent=history.length?fmt(100*history.filter(t=>t.pnl>0).length/history.length,1)+'%':'—';
- el('positions').innerHTML=positions.length?positions.map(p=>`<tr><td>${p.pair}</td><td class="${p.side==='BUY'?'good':'bad'}">${p.side}</td><td>${fmt(p.entry)}</td><td>${fmt(p.mark)}</td><td>${fmt(p.stop)}</td><td>${fmt(p.target)}</td><td>${fmt(p.qty,3)}</td><td>${cash(pnl(p,p.mark))}</td></tr>`).join(''):'<tr><td colspan="8" class="empty">No open positions</td></tr>';
- el('history').innerHTML=history.length?history.slice(0,50).map(t=>`<tr><td>${t.pair}</td><td>${t.side}</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${t.reason}</td><td class="${t.pnl>=0?'good':'bad'}">${cash(t.pnl)}</td><td>${t.time}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">No closed trades</td></tr>';
+let d=await r.json().catch(()=>({}));
+
+if(!r.ok)
+throw Error(d.error||d.message||'HTTP '+r.status);
+
+return d;
 }
 
-async function get(url){
- let r=await fetch(url,{cache:'no-store'});
- if(!r.ok)throw Error('HTTP '+r.status);
- return r.json();
+const get=url=>api(url);
+
+const post=(url,body)=>api(url,{
+method:'POST',
+body:JSON.stringify(body)
+});
+
+function renderAccount(){
+
+if(wallet){
+el('equity').textContent=cash(wallet.balance);
+
+el('available').textContent=cash(
+Math.max(0,Number(wallet.balance||0)-Number(wallet.locked||0))
+);
+
+el('walletDetail').textContent=
+'USDT futures wallet · locked '+cash(wallet.locked||0);
+}
+
+let active=exchangePositions.filter(
+p=>Number(p.active_pos||0)!==0
+);
+
+el('open').textContent=active.length+' / '+MAX;
+
+el('positions').innerHTML=active.length
+?active.map(p=>`
+<tr>
+<td>${String(p.pair||'').replace(/^B-/,'')}</td>
+<td class="${Number(p.active_pos)>0?'good':'bad'}">
+${Number(p.active_pos)>0?'LONG':'SHORT'}
+</td>
+<td>${fmt(p.avg_price)}</td>
+<td>${fmt(p.mark_price)}</td>
+<td>${fmt(p.liquidation_price)}</td>
+<td>${fmt(Math.abs(Number(p.active_pos)),4)}</td>
+<td>${p.id||'—'}</td>
+</tr>
+`).join('')
+:'<tr><td colspan="7" class="empty">No open positions</td></tr>';
+}
+
+async function refreshAccount(){
+let d=await get('/api/account');
+wallet=d.wallet||null;
+exchangePositions=Array.isArray(d.positions)?d.positions:[];
+renderAccount();
 }
 
 function candles(raw){
- return raw.slice(0,-1).map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],tb:+k[9]})).filter(x=>x.o&&x.h&&x.l&&x.c);
+return raw.slice(0,-1).map(k=>({
+t:+k[0],
+o:+k[1],
+h:+k[2],
+l:+k[3],
+c:+k[4],
+v:+k[5],
+tb:+k[9]
+})).filter(x=>x.o&&x.h&&x.l&&x.c);
 }
 
 function ema(values,period){
- if(values.length<period)return [];
- const k=2/(period+1),out=[];
- let v=values.slice(0,period).reduce((s,x)=>s+x,0)/period;
- out.push(v);
- for(let i=period;i<values.length;i++){v=values[i]*k+v*(1-k);out.push(v)}
- return out;
+if(values.length<period)return [];
+
+const k=2/(period+1);
+const out=[];
+
+let v=values.slice(0,period).reduce((s,x)=>s+x,0)/period;
+out.push(v);
+
+for(let i=period;i<values.length;i++){
+v=values[i]*k+v*(1-k);
+out.push(v);
+}
+
+return out;
 }
 
 function trend5(a){
- if(a.length<55)return {dir:'WAIT',ema20:0,ema50:0};
- const closes=a.map(x=>x.c),e20=ema(closes,20),e50=ema(closes,50);
- if(e20.length<4||e50.length<4)return {dir:'WAIT',ema20:0,ema50:0};
- const a20=e20.at(-1),a50=e50.at(-1),slope20=e20.at(-1)-e20.at(-4),slope50=e50.at(-1)-e50.at(-4);
- if(a20>a50&&slope20>0&&slope50>0&&closes.at(-1)>a20)return {dir:'UP',ema20:a20,ema50:a50};
- if(a20<a50&&slope20<0&&slope50<0&&closes.at(-1)<a20)return {dir:'DOWN',ema20:a20,ema50:a50};
- return {dir:'SIDEWAYS',ema20:a20,ema50:a50};
+
+if(a.length<55)
+return {dir:'WAIT',ema20:0,ema50:0};
+
+const closes=a.map(x=>x.c);
+const e20=ema(closes,20);
+const e50=ema(closes,50);
+
+if(e20.length<4||e50.length<4)
+return {dir:'WAIT',ema20:0,ema50:0};
+
+const a20=e20.at(-1);
+const a50=e50.at(-1);
+
+const slope20=e20.at(-1)-e20.at(-4);
+const slope50=e50.at(-1)-e50.at(-4);
+
+if(a20>a50&&slope20>0&&slope50>0&&closes.at(-1)>a20)
+return {dir:'UP',ema20:a20,ema50:a50};
+
+if(a20<a50&&slope20<0&&slope50<0&&closes.at(-1)<a20)
+return {dir:'DOWN',ema20:a20,ema50:a50};
+
+return {dir:'SIDEWAYS',ema20:a20,ema50:a50};
 }
 
 function confirmedPivots(a){
- const out=[];
- for(let i=2;i<a.length-2;i++){
-  const h=a[i].h,l=a[i].l;
-  if(h>a[i-1].h&&h>a[i-2].h&&h>=a[i+1].h&&h>=a[i+2].h)out.push({type:'H',i,p:h,t:a[i].t});
-  if(l<a[i-1].l&&l<a[i-2].l&&l<=a[i+1].l&&l<=a[i+2].l)out.push({type:'L',i,p:l,t:a[i].t});
- }
- out.sort((x,y)=>x.i-y.i);
- const swings=[];
- for(const x of out){
-  const last=swings.at(-1);
-  if(last&&last.type===x.type){
-   if((x.type==='H'&&x.p>last.p)||(x.type==='L'&&x.p<last.p))swings[swings.length-1]=x;
-  }else swings.push(x);
- }
- return swings;
+
+const out=[];
+
+for(let i=2;i<a.length-2;i++){
+
+const h=a[i].h;
+const l=a[i].l;
+
+if(
+h>a[i-1].h&&
+h>a[i-2].h&&
+h>=a[i+1].h&&
+h>=a[i+2].h
+){
+out.push({type:'H',i,p:h,t:a[i].t});
+}
+
+if(
+l<a[i-1].l&&
+l<a[i-2].l&&
+l<=a[i+1].l&&
+l<=a[i+2].l
+){
+out.push({type:'L',i,p:l,t:a[i].t});
+}
+
+}
+
+out.sort((x,y)=>x.i-y.i);
+
+const swings=[];
+
+for(const x of out){
+
+const last=swings.at(-1);
+
+if(last&&last.type===x.type){
+
+if(
+(x.type==='H'&&x.p>last.p)||
+(x.type==='L'&&x.p<last.p)
+){
+swings[swings.length-1]=x;
+}
+
+}else{
+swings.push(x);
+}
+
+}
+
+return swings;
 }
 
 function pressureSignal(a,pair,trend){
- const n=a.length;
- if(n<20||trend.dir==='WAIT')return {side:'',trend:trend.dir,sequence:'Waiting for candles',structure:'WAIT'};
- const swings=confirmedPivots(a),s=swings.slice(-4);
- if(s.length<4)return {side:'',trend:trend.dir,sequence:'Building 4-swing pattern',structure:'WAIT'};
- const [p1,p2,p3,p4]=s;
- const buyPattern=p1.type==='H'&&p2.type==='L'&&p3.type==='H'&&p4.type==='L'&&p3.p>p1.p&&p4.p>p2.p;
- const sellPattern=p1.type==='L'&&p2.type==='H'&&p3.type==='L'&&p4.type==='H'&&p3.p<p1.p&&p4.p<p2.p;
- const last=a.at(-1),buy=trend.dir==='UP'&&buyPattern,sell=trend.dir==='DOWN'&&sellPattern;
- const side=buy?'BUY':sell?'SELL':'';
- const swingRange=Math.abs(p3.p-p4.p);
- const stop=side?(buy?p4.p-last.c*.0005:p4.p+last.c*.0005):0;
- const risk=side?Math.abs(last.c-stop):0;
- const target=side?(buy?last.c+risk*1.5:last.c-risk*1.5):0;
- const seq=buy?'HH1 → HL1 → HH2 → HL2':sell?'LL1 → LH1 → LL2 → LH2':s.map(x=>x.type+':'+x.p.toPrecision(5)).join(' → ');
- return {side,trend:trend.dir,sequence:seq,structure:side?'CONFIRMED':'WAIT',entry:side?last.c:0,stop,target,signalTime:p4.t,
- confirm:side?(trend.dir+' trend + 4 confirmed 1m swings'):'Waiting for aligned 5m trend and 1m structure'};
+
+if(a.length<20||trend.dir==='WAIT')
+return {
+side:'',
+trend:trend.dir,
+sequence:'Waiting for candles',
+structure:'WAIT'
+};
+
+const s=confirmedPivots(a).slice(-4);
+
+if(s.length<4)
+return {
+side:'',
+trend:trend.dir,
+sequence:'Building 4-swing pattern',
+structure:'WAIT'
+};
+
+const [p1,p2,p3,p4]=s;
+
+const buyPattern=
+p1.type==='H'&&
+p2.type==='L'&&
+p3.type==='H'&&
+p4.type==='L'&&
+p3.p>p1.p&&
+p4.p>p2.p;
+
+const sellPattern=
+p1.type==='L'&&
+p2.type==='H'&&
+p3.type==='L'&&
+p4.type==='H'&&
+p3.p<p1.p&&
+p4.p<p2.p;
+
+const last=a.at(-1);
+
+const buy=trend.dir==='UP'&&buyPattern;
+const sell=trend.dir==='DOWN'&&sellPattern;
+
+const side=buy?'BUY':sell?'SELL':'';
+
+const stop=side
+?(buy?p4.p-last.c*.0005:p4.p+last.c*.0005)
+:0;
+
+const risk=side?Math.abs(last.c-stop):0;
+
+const target=side
+?(buy?last.c+risk*1.5:last.c-risk*1.5)
+:0;
+
+const seq=buy
+?'HH1 → HL1 → HH2 → HL2'
+:sell
+?'LL1 → LH1 → LL2 → LH2'
+:s.map(x=>x.type+':'+x.p.toPrecision(5)).join(' → ');
+
+return {
+side,
+trend:trend.dir,
+sequence:seq,
+structure:side?'CONFIRMED':'WAIT',
+entry:side?last.c:0,
+stop,
+target,
+signalTime:p4.t,
+confirm:side
+?(trend.dir+' trend + 4 confirmed 1m swings')
+:'Waiting for aligned 5m trend and 1m structure'
+};
 }
 
-function open(p,sg){
- if(positions.length>=MAX||positions.some(x=>x.pair===p.pair))return;
- const entry=sg.entry,dist=Math.abs(entry-sg.stop),reward=Math.abs(sg.target-entry);
- if(!(dist>0&&reward>0&&Number.isFinite(dist)&&Number.isFinite(reward)))return;
- // Reverse only execution direction; preserve the original signal's SL/TP distances and place them on valid sides.
- const side=sg.side==='BUY'?'SELL':'BUY';
- const stop=side==='BUY'?entry-dist:entry+dist;
- const target=side==='BUY'?entry+reward:entry-reward;
- const margin=equity*.50,qty=(margin*LEV)/entry;
- if(!(qty>0&&Number.isFinite(qty))){say('Skipped '+p.pair+': invalid position size');return}
- positions.push({pair:p.pair,side,entry,mark:entry,stop,target,qty,margin,fee:entry*qty*FEE,openedAt:Date.now()});
- say('Original '+sg.side+' signal → opposite '+side+' entry '+p.pair+' @ '+fmt(entry)+' | '+sg.confirm+' | SL '+fmt(stop)+' | TP '+fmt(target),'good');
- metrics();
+function pairToSymbol(p){
+return String(p).replace(/^B-/,'').replace(/_/g,'');
 }
 
-function close(p,price,reason){
- let result=pnl(p,price)-p.fee-price*p.qty*FEE;
- equity+=result;realized+=result;
- history.unshift({pair:p.pair,side:p.side,entry:p.entry,exit:price,reason,pnl:result,time:new Date().toLocaleTimeString()});
- positions=positions.filter(x=>x!==p);
- say(p.pair+' closed: '+reason+' | '+cash(result),result>=0?'good':'bad');
- metrics();
+function positionForPair(pair){
+return exchangePositions.find(
+p=>String(p.pair).toUpperCase()===String(pair).toUpperCase()
+&&Number(p.active_pos||0)!==0
+);
+}
+
+async function submitSignal(row,sg){
+
+if(
+Object.keys(botPositions).length>=MAX||
+botPositions[row.pair]||
+positionForPair(row.exchangePair)
+)return;
+
+if(!wallet)await refreshAccount();
+
+const balance=Number(wallet?.balance||0);
+const locked=Number(wallet?.locked||0);
+
+const margin=Math.max(0,balance-locked)*.5;
+const quantity=margin*LEV/sg.entry;
+
+if(!(quantity>0&&Number.isFinite(quantity)))
+throw Error('Invalid quantity; order skipped');
+
+const side=sg.side==='BUY'?'sell':'buy';
+
+const distance=Math.abs(sg.entry-sg.stop);
+const reward=Math.abs(sg.target-sg.entry);
+
+const result=await post('/api/order/open',{
+symbol:pairToSymbol(row.exchangePair),
+side,
+quantity,
+leverage:LEV
+});
+
+orders++;
+el('orders').textContent=orders;
+
+say(
+'Market order response received for '+row.pair+' '+side.toUpperCase()+'. Checking fill.',
+'good'
+);
+
+el('executionNotes').textContent=JSON.stringify(result);
+
+let found=null;
+
+for(let i=0;i<8;i++){
+
+await new Promise(r=>setTimeout(r,1000));
+await refreshAccount();
+
+found=positionForPair(row.exchangePair);
+
+if(found)break;
+
+}
+
+if(!found){
+say(row.pair+': no filled position found yet; check exchange order history.','bad');
+return;
+}
+
+const entry=Number(found.avg_price||sg.entry);
+
+const actualSide=
+Number(found.active_pos)>0?'BUY':'SELL';
+
+const stop=actualSide==='BUY'
+?entry-distance
+:entry+distance;
+
+const target=actualSide==='BUY'
+?entry+reward
+:entry-reward;
+
+const tpsl=await post('/api/order/tpsl',{
+id:found.id,
+takeProfit:target,
+stopLoss:stop
+});
+
+if(tpsl&&tpsl.success===false)
+throw Error('Position filled but TP/SL rejected. Protect position immediately.');
+
+botPositions[row.pair]={
+id:found.id,
+openedAt:Date.now()
+};
+
+say(
+row.pair+' filled '+actualSide+' @ '+fmt(entry)+'; TP/SL request sent.',
+'good'
+);
+}
+
+async function manageBotPositions(){
+
+await refreshAccount();
+
+for(const [pair,m] of Object.entries(botPositions)){
+
+const p=exchangePositions.find(
+x=>String(x.id)===String(m.id)&&Number(x.active_pos||0)!==0
+);
+
+if(!p){
+delete botPositions[pair];
+say(pair+' position no longer open.');
+continue;
+}
+
+if(Date.now()-m.openedAt>=300000){
+
+await post('/api/order/close',{id:p.id});
+
+say(pair+' 5-minute time-exit sent.','good');
+
+delete botPositions[pair];
+}
+
+}
+
 }
 
 async function scan(){
- if(busy)return;
- busy=true;
- try{
-  const [info,tickers]=await Promise.all([
-   get('/api/exchange-info'),
-   get('/api/ticker-24hr')
-  ]);
-  const tickerMap=new Map((Array.isArray(tickers)?tickers:[]).map(x=>[x.symbol,x]));
-  const all=(info.symbols||[]).filter(x=>x.status==='TRADING'&&x.contractType==='PERPETUAL'&&x.quoteAsset==='USDT'&&tickerMap.has(x.symbol)&&!EXCLUDED.has(x.symbol));
-  if(!all.length)throw Error('No USDT perpetual contracts returned by CoinDCX Futures backend.');
-  const univ=all.sort((a,b)=>(+(tickerMap.get(b.symbol)?.quoteVolume||0))-(+(tickerMap.get(a.symbol)?.quoteVolume||0))).slice(0,+el('universe').value);
-  el('pairs').textContent=univ.length;
-  let rows=[];
-  for(const product of univ){
-   const pair=product.symbol;
-   try{
-    const [raw1,raw5]=await Promise.all([
-     get('/api/klines?symbol='+encodeURIComponent(pair)+'&interval=1m&limit=180'),
-     get('/api/klines?symbol='+encodeURIComponent(pair)+'&interval=5m&limit=100')
-    ]);
-    const a=candles(raw1),trend=trend5(candles(raw5));
-    const sg=pressureSignal(a,pair,trend),price=a.at(-1)?.c;
-    if(!price)continue;
-    const r={pair,price,...sg};rows.push(r);
-    if(sg.side&&lastSignalByPair[pair]!==sg.signalTime){
-     alerts++;lastSignalByPair[pair]=sg.signalTime;
-     say(sg.side+' structure setup '+pair+': '+sg.confirm);
-    }
-    let p=positions.find(x=>x.pair===pair);
-    if(p){
-     p.mark=price;
-     if((p.side==='BUY'&&price<=p.stop)||(p.side==='SELL'&&price>=p.stop))close(p,price,'STOP LOSS');
-     else if((p.side==='BUY'&&price>=p.target)||(p.side==='SELL'&&price<=p.target))close(p,price,'FAST TARGET');
-     else if(Date.now()-p.openedAt>=5*60*1000)close(p,price,'TIME EXIT (5 min)');
-    }
-    else if(sg.side&&positions.length<MAX&&lastSignalByPair[pair]===sg.signalTime)open(r,sg);
-   }catch(e){/* skip transient pair errors */}
-  }
-  rows.sort((a,b)=>(a.side?0:1)-(b.side?0:1));
-  el('watch').innerHTML=rows.length?rows.map(x=>`<tr><td>${x.pair}</td><td>${fmt(x.price)}</td><td>${x.trend??'—'}</td><td>${x.sequence??'—'}</td><td>${x.structure??'—'}</td><td class="${x.side==='BUY'?'good':x.side==='SELL'?'bad':''}">${x.side||'WAIT'}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">No CoinDCX Futures candle responses</td></tr>';
-  el('data').textContent='CONNECTED';
-  el('data').className='metric good';
-  el('detail').textContent='5m EMA trend + 1m confirmed swing pivots';
-  el('scanTime').textContent='Last scan '+new Date().toLocaleTimeString();
- }catch(e){
-  el('data').textContent='ERROR';
-  el('data').className='metric bad';
-  el('detail').textContent=e.message;
-  say('Data error: '+e.message,'bad');
- }finally{
-  busy=false;
-  metrics();
- }
+
+if(busy)return;
+
+busy=true;
+
+try{
+
+const [info,tickers]=await Promise.all([
+get('/api/exchange-info'),
+get('/api/ticker-24hr')
+]);
+
+const tm=new Map(
+(Array.isArray(tickers)?tickers:[]).map(
+x=>[String(x.symbol).toUpperCase(),x]
+)
+);
+
+const all=(info.symbols||[]).filter(
+x=>
+x.status==='TRADING'&&
+x.contractType==='PERPETUAL'&&
+x.quoteAsset==='USDT'&&
+!EXCLUDED.has(String(x.symbol).toUpperCase())
+);
+
+if(!all.length)
+throw Error('No CoinDCX USDT perpetual pairs returned.');
+
+const univ=all.sort(
+(a,b)=>
+(+(tm.get(String(b.symbol).toUpperCase())?.quoteVolume||0))-
+(+(tm.get(String(a.symbol).toUpperCase())?.quoteVolume||0))
+).slice(0,+el('universe').value);
+
+el('pairs').textContent=univ.length;
+
+let rows=[];
+
+for(const product of univ){
+
+const symbol=String(product.symbol).toUpperCase();
+
+try{
+
+const [r1,r5]=await Promise.all([
+
+get('/api/klines?symbol='+
+encodeURIComponent(symbol)+
+'&interval=1m&limit=180'),
+
+get('/api/klines?symbol='+
+encodeURIComponent(symbol)+
+'&interval=5m&limit=100')
+
+]);
+
+const a=candles(r1);
+const tr=trend5(candles(r5));
+const sg=pressureSignal(a,symbol,tr);
+const price=a.at(-1)?.c;
+
+if(!price)continue;
+
+const row={
+pair:symbol,
+exchangePair:product.symbol,
+price,
+...sg
+};
+
+rows.push(row);
+
+if(sg.side&&lastSignalByPair[symbol]!==sg.signalTime){
+
+alerts++;
+
+lastSignalByPair[symbol]=sg.signalTime;
+
+say(sg.side+' structure setup '+symbol+': '+sg.confirm);
+
 }
 
-function start(){
- if(timer)return;
- el('status').textContent='RUNNING';
- el('start').disabled=true;
- el('stop').disabled=false;
- say('V230 opposite-entry paper bot started. Original BUY → SHORT; original SELL → LONG. No real orders will be sent.','good');
- scan();
- timer=setInterval(scan,+el('interval').value*1000);
+if(
+sg.side&&
+timer&&
+lastSignalByPair[symbol]===sg.signalTime
+){
+await submitSignal(row,sg);
+}
+
+}catch(e){
+say(symbol+' skipped: '+e.message);
+}
+
+}
+
+await manageBotPositions();
+
+rows.sort((a,b)=>(a.side?0:1)-(b.side?0:1));
+
+el('watch').innerHTML=rows.length
+?rows.map(x=>`
+<tr>
+<td>${x.pair}</td>
+<td>${fmt(x.price)}</td>
+<td>${x.trend||'—'}</td>
+<td>${x.sequence||'—'}</td>
+<td>${x.structure||'—'}</td>
+<td class="${x.side==='BUY'?'good':x.side==='SELL'?'bad':''}">
+${x.side||'WAIT'}
+</td>
+</tr>
+`).join('')
+:'<tr><td colspan="6" class="empty">No CoinDCX candle responses</td></tr>';
+
+el('data').textContent='CONNECTED';
+el('data').className='metric good';
+
+el('detail').textContent=
+'CoinDCX 5m EMA trend + 1m confirmed pivots';
+
+el('scanTime').textContent=
+'Last scan '+new Date().toLocaleTimeString();
+
+}catch(e){
+
+el('data').textContent='ERROR';
+el('data').className='metric bad';
+el('detail').textContent=e.message;
+
+say('Scanner error: '+e.message,'bad');
+
+}finally{
+
+busy=false;
+el('alerts').textContent=alerts;
+
+}
+
+}
+
+async function start(){
+
+if(timer)return;
+
+try{
+
+await refreshAccount();
+
+const h=await get('/api/health');
+
+if(!h.liveTradingConfigured)
+throw Error('Server API credentials are not configured.');
+
+el('status').textContent='LIVE RUNNING';
+el('start').disabled=true;
+el('stop').disabled=false;
+
+say(
+'LIVE bot started. Real market orders may be submitted when a V230 signal confirms.',
+'bad'
+);
+
+await scan();
+
+timer=setInterval(scan,+el('interval').value*1000);
+
+}catch(e){
+
+el('status').textContent='STOPPED';
+
+say('Cannot start: '+e.message,'bad');
+
+alert('Live bot not started: '+e.message);
+
+}
+
 }
 
 function stop(){
- if(timer)clearInterval(timer);
- timer=null;
- el('status').textContent='STOPPED';
- el('start').disabled=false;
- el('stop').disabled=true;
- say('Bot stopped.');
-}
 
-function reset(){
- stop();
- equity=START;realized=0;positions=[];history=[];alerts=0;lastSignalByPair={};
- el('watch').innerHTML='<tr><td colspan="6" class="empty">Start scanner to load 5m trend and 1m HH/HL structure data.</td></tr>';
- metrics();
- say('Paper account reset to ₹5,000');
+if(timer)clearInterval(timer);
+
+timer=null;
+
+el('status').textContent='STOPPED';
+el('start').disabled=false;
+el('stop').disabled=true;
+
+say(
+'Stopped new entries. Existing exchange SL/TP remains active; browser-based 5-minute exits are no longer monitored.',
+'bad'
+);
+
 }
 
 el('start').onclick=start;
 el('stop').onclick=stop;
-el('reset').onclick=reset;
-el('interval').onchange=()=>{if(timer){stop();start()}};
-metrics();
+
+el('refresh').onclick=()=>
+refreshAccount().catch(e=>
+say('Account error: '+e.message,'bad')
+);
+
+el('interval').onchange=()=>{
+if(timer){
+stop();
+start();
+}
+};
+
+refreshAccount().catch(e=>
+say('Account not connected: '+e.message,'bad')
+);
 </script>
+
 </body>
 </html>
