@@ -1,63 +1,85 @@
-
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const PORT = process.env.PORT || 3000;
-
 const API = "https://api.coindcx.com";
-const PUBLIC_API = "https://public.coindcx.com";
+const PUBLIC = "https://public.coindcx.com";
+
+const KEY = process.env.COINDCX_API_KEY;
+const SECRET = process.env.COINDCX_API_SECRET;
 
 let instrumentsCache = [];
-let instrumentsCacheTime = 0;
-
-let priceCache = {};
-let priceCacheTime = 0;
-
-const CACHE_MS = 5000;
+let instrumentsTime = 0;
 
 function send(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": "no-store"
   });
   res.end(JSON.stringify(data));
 }
 
-async function fetchJSON(url) {
-  const response = await fetch(url, {
-    headers: { "Accept": "application/json" },
+async function fetchJSON(url, options = {}) {
+  const r = await fetch(url, {
+    ...options,
     signal: AbortSignal.timeout(15000)
   });
 
-  if (!response.ok) {
-    throw new Error("CoinDCX API HTTP " + response.status);
+  const data = await r.json();
+
+  if (!r.ok) {
+    throw new Error(
+      data.message || data.error || `CoinDCX HTTP ${r.status}`
+    );
   }
 
-  return response.json();
+  return data;
 }
 
-function symbolFromPair(pair) {
-  return String(pair)
-    .replace(/^B-/, "")
-    .replace(/_/g, "");
+function signedHeaders(body) {
+  if (!KEY || !SECRET) {
+    throw new Error("CoinDCX API credentials are not configured on server");
+  }
+
+  const payload = JSON.stringify(body);
+  const signature = crypto
+    .createHmac("sha256", SECRET)
+    .update(payload)
+    .digest("hex");
+
+  return {
+    "Content-Type": "application/json",
+    "X-AUTH-APIKEY": KEY,
+    "X-AUTH-SIGNATURE": signature
+  };
 }
 
-function pairFromSymbol(symbol) {
-  const s = String(symbol).toUpperCase();
+async function privatePost(endpoint, body) {
+  const headers = signedHeaders(body);
 
-  const found = instrumentsCache.find(
-    pair => symbolFromPair(pair).toUpperCase() === s
-  );
+  return fetchJSON(API + endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body)
+  });
+}
 
-  return found || null;
+async function privateGet(endpoint, body) {
+  const headers = signedHeaders(body);
+
+  return fetchJSON(API + endpoint, {
+    method: "GET",
+    headers,
+    body: JSON.stringify(body)
+  });
 }
 
 async function getInstruments() {
   if (
     instrumentsCache.length &&
-    Date.now() - instrumentsCacheTime < CACHE_MS
+    Date.now() - instrumentsTime < 30000
   ) {
     return instrumentsCache;
   }
@@ -70,171 +92,221 @@ async function getInstruments() {
   const data = await fetchJSON(url);
 
   if (!Array.isArray(data)) {
-    throw new Error("Invalid CoinDCX instruments response");
+    throw new Error("Invalid instruments response");
   }
 
   instrumentsCache = data.filter(
-    x => typeof x === "string" && x.endsWith("_USDT")
+    p => typeof p === "string" && p.endsWith("_USDT")
   );
 
-  instrumentsCacheTime = Date.now();
-
+  instrumentsTime = Date.now();
   return instrumentsCache;
 }
 
-async function getPrices() {
-  if (
-    Object.keys(priceCache).length &&
-    Date.now() - priceCacheTime < CACHE_MS
-  ) {
-    return priceCache;
-  }
+function pairFromSymbol(symbol, pairs) {
+  const wanted = String(symbol).toUpperCase().replace(/_/g, "");
 
-  const url =
-    PUBLIC_API +
-    "/market_data/v3/current_prices/futures/rt";
-
-  const data = await fetchJSON(url);
-
-  if (!data || !data.prices) {
-    throw new Error("Invalid CoinDCX prices response");
-  }
-
-  priceCache = data.prices;
-  priceCacheTime = Date.now();
-
-  return priceCache;
+  return pairs.find(
+    p => p.replace(/^B-/, "").replace(/_/g, "").toUpperCase() === wanted
+  );
 }
 
-async function getCandles(pair, interval, limit) {
-  const resolution = interval === "5m" ? "5" : "1";
+async function getWallet() {
+  const body = { timestamp: Date.now() };
 
-  const now = Math.floor(Date.now() / 1000);
-  const seconds = interval === "5m" ? 300 : 60;
+  const data = await privateGet(
+    "/exchange/v1/derivatives/futures/wallets",
+    body
+  );
 
-  const from = now - seconds * (limit + 5);
-  const to = now;
+  const wallet = Array.isArray(data)
+    ? data.find(x => x.currency_short_name === "USDT")
+    : null;
 
-  const params = new URLSearchParams({
-    pair,
-    from: String(from),
-    to: String(to),
-    resolution,
-    pcode: "f"
-  });
+  if (!wallet) throw new Error("USDT futures wallet not found");
 
-  const url =
-    PUBLIC_API +
-    "/market_data/candlesticks?" +
-    params.toString();
+  return {
+    currency: "USDT",
+    balance: Number(wallet.balance || 0),
+    locked: Number(wallet.locked_balance || 0),
+    crossOrderMargin: Number(wallet.cross_order_margin || 0),
+    crossPositionMargin: Number(wallet.cross_user_margin || 0)
+  };
+}
 
-  const response = await fetchJSON(url);
+async function getPositions() {
+  const body = {
+    timestamp: Date.now(),
+    page: "1",
+    size: "100",
+    margin_currency_short_name: ["USDT"]
+  };
 
-  if (response.s && response.s !== "ok") {
-    throw new Error("CoinDCX candle API returned: " + response.s);
+  const data = await privatePost(
+    "/exchange/v1/derivatives/futures/positions",
+    body
+  );
+
+  return Array.isArray(data) ? data : [];
+}
+
+async function openMarketOrder(input) {
+  const pairs = await getInstruments();
+  const pair = pairFromSymbol(input.symbol, pairs);
+
+  if (!pair) throw new Error("USDT perpetual pair not found");
+
+  const side = String(input.side || "").toLowerCase();
+
+  if (!["buy", "sell"].includes(side)) {
+    throw new Error("Invalid order side");
   }
 
-  const data = Array.isArray(response)
-    ? response
-    : response.data;
+  const quantity = Number(input.quantity);
+  const leverage = Number(input.leverage || 10);
 
-  if (!Array.isArray(data)) {
-    throw new Error("Invalid candle response for " + pair);
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    throw new Error("Invalid order quantity");
   }
 
-  // Convert CoinDCX candles into the array format
-  // expected by the existing index.html.
-  return data
-    .map(c => [
-      Number(c.time),
-      Number(c.open),
-      Number(c.high),
-      Number(c.low),
-      Number(c.close),
-      Number(c.volume),
-      0,
-      0,
-      0,
-      Number(c.quote_volume || 0)
-    ])
-    .filter(c =>
-      c.every(Number.isFinite) &&
-      c[1] > 0 &&
-      c[2] > 0 &&
-      c[3] > 0 &&
-      c[4] > 0
+  if (!Number.isFinite(leverage) || leverage < 1 || leverage > 10) {
+    throw new Error("Leverage must be between 1x and 10x");
+  }
+
+  const currentPositions = await getPositions();
+  const active = currentPositions.filter(
+    p => Number(p.active_pos || 0) !== 0
+  );
+
+  if (active.length >= 2) {
+    throw new Error("Maximum 2 active positions reached");
+  }
+
+  if (
+    active.some(
+      p => String(p.pair).toUpperCase() === pair.toUpperCase()
     )
-    .sort((a, b) => a[0] - b[0])
-    .slice(-limit);
+  ) {
+    throw new Error("Position already exists for this pair");
+  }
+
+  await privatePost(
+    "/exchange/v1/derivatives/futures/positions/update_leverage",
+    {
+      timestamp: Date.now(),
+      leverage: String(leverage),
+      pair,
+      margin_currency_short_name: "USDT"
+    }
+  );
+
+  const body = {
+    timestamp: Date.now(),
+    order: {
+      side,
+      pair,
+      order_type: "market_order",
+      price: 0,
+      total_quantity: quantity,
+      leverage,
+      notification: "no",
+      hidden: false,
+      post_only: false
+    }
+  };
+
+  return privatePost(
+    "/exchange/v1/derivatives/futures/orders/create",
+    body
+  );
+}
+
+async function setPositionTPSL(input) {
+  if (!input.id) throw new Error("Position ID required");
+
+  const takeProfit = Number(input.takeProfit);
+  const stopLoss = Number(input.stopLoss);
+
+  if (
+    !Number.isFinite(takeProfit) ||
+    !Number.isFinite(stopLoss) ||
+    takeProfit <= 0 ||
+    stopLoss <= 0
+  ) {
+    throw new Error("Valid TP and SL prices required");
+  }
+
+  return privatePost(
+    "/exchange/v1/derivatives/futures/positions/create_tpsl",
+    {
+      timestamp: Date.now(),
+      id: input.id,
+      take_profit: {
+        stop_price: takeProfit,
+        order_type: "take_profit_market"
+      },
+      stop_loss: {
+        stop_price: stopLoss,
+        order_type: "stop_market"
+      }
+    }
+  );
+}
+
+async function exitPosition(id) {
+  if (!id) throw new Error("Position ID required");
+
+  return privatePost(
+    "/exchange/v1/derivatives/futures/positions/exit",
+    {
+      timestamp: Date.now(),
+      id
+    }
+  );
 }
 
 async function handleAPI(req, res, url) {
   try {
-    if (url.pathname === "/api/exchange-info") {
-      const pairs = await getInstruments();
-
-      const symbols = pairs.map(pair => ({
-        symbol: symbolFromPair(pair),
-        status: "TRADING",
-        contractType: "PERPETUAL",
-        quoteAsset: "USDT"
-      }));
-
-      return send(res, 200, { symbols });
+    if (req.method === "GET" && url.pathname === "/api/health") {
+      return send(res, 200, {
+        status: "online",
+        liveTradingConfigured: Boolean(KEY && SECRET)
+      });
     }
 
-    if (url.pathname === "/api/ticker-24hr") {
-      const prices = await getPrices();
+    if (req.method === "GET" && url.pathname === "/api/account") {
+      const [wallet, positions] = await Promise.all([
+        getWallet(),
+        getPositions()
+      ]);
 
-      const tickers = Object.entries(prices).map(
-        ([pair, p]) => ({
-          symbol: symbolFromPair(pair),
-          lastPrice: Number(p.ls || 0),
-          priceChangePercent: Number(p.pc || 0),
-          volume: Number(p.v || 0),
-          quoteVolume: Number(p.v || 0)
-        })
-      );
-
-      return send(res, 200, tickers);
+      return send(res, 200, { wallet, positions });
     }
 
-    if (url.pathname === "/api/klines") {
-      const symbol = url.searchParams.get("symbol");
-      const interval = url.searchParams.get("interval");
-      const limit = Math.min(
-        500,
-        Math.max(20, Number(url.searchParams.get("limit") || 100))
-      );
+    if (req.method === "GET" && url.pathname === "/api/positions") {
+      return send(res, 200, await getPositions());
+    }
 
-      if (!symbol || !["1m", "5m"].includes(interval)) {
-        return send(res, 400, {
-          error: "Valid symbol and interval (1m or 5m) required"
-        });
-      }
+    if (req.method === "POST" && url.pathname === "/api/order/open") {
+      const result = await openMarketOrder(req.body);
+      return send(res, 200, result);
+    }
 
-      const pairs = await getInstruments();
-      const pair = pairFromSymbol(symbol);
+    if (req.method === "POST" && url.pathname === "/api/order/tpsl") {
+      const result = await setPositionTPSL(req.body);
+      return send(res, 200, result);
+    }
 
-      if (!pair || !pairs.includes(pair)) {
-        return send(res, 404, {
-          error: "CoinDCX Futures pair not found: " + symbol
-        });
-      }
-
-      const candles = await getCandles(pair, interval, limit);
-
-      return send(res, 200, candles);
+    if (req.method === "POST" && url.pathname === "/api/order/close") {
+      const result = await exitPosition(req.body.id);
+      return send(res, 200, result);
     }
 
     return send(res, 404, { error: "API route not found" });
 
   } catch (error) {
     console.error("API error:", error.message);
-
-    return send(res, 502, {
-      error: error.message || "CoinDCX API request failed"
-    });
+    return send(res, 400, { error: error.message });
   }
 }
 
@@ -242,57 +314,53 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
 
   if (url.pathname.startsWith("/api/")) {
+    let raw = "";
+
+    for await (const chunk of req) raw += chunk;
+
+    try {
+      req.body = raw ? JSON.parse(raw) : {};
+    } catch {
+      return send(res, 400, { error: "Invalid JSON body" });
+    }
+
     return handleAPI(req, res, url);
   }
 
-  if (req.method !== "GET" && req.method !== "HEAD") {
+  if (!["GET", "HEAD"].includes(req.method)) {
     res.writeHead(405);
     return res.end("Method not allowed");
   }
 
-  let requestedPath = decodeURIComponent(url.pathname);
+  let requested = decodeURIComponent(url.pathname);
+  if (requested === "/") requested = "/index.html";
 
-  if (requestedPath === "/") {
-    requestedPath = "/index.html";
-  }
-
-  const filePath = path.join(
+  const file = path.join(
     __dirname,
-    requestedPath.replace(/^\/+/, "")
+    requested.replace(/^\/+/, "")
   );
 
-  if (!filePath.startsWith(__dirname + path.sep)) {
+  if (!file.startsWith(__dirname + path.sep)) {
     res.writeHead(403);
     return res.end("Forbidden");
   }
 
-  fs.readFile(filePath, (error, content) => {
-    if (error) {
+  fs.readFile(file, (err, content) => {
+    if (err) {
       res.writeHead(404);
       return res.end("File not found");
     }
 
-    const ext = path.extname(filePath).toLowerCase();
-
-    const types = {
-      ".html": "text/html; charset=utf-8",
-      ".css": "text/css; charset=utf-8",
-      ".js": "application/javascript; charset=utf-8",
-      ".json": "application/json"
-    };
-
     res.writeHead(200, {
-      "Content-Type": types[ext] || "text/plain; charset=utf-8"
+      "Content-Type": file.endsWith(".html")
+        ? "text/html; charset=utf-8"
+        : "text/plain; charset=utf-8"
     });
 
-    if (req.method === "HEAD") {
-      return res.end();
-    }
-
-    res.end(content);
+    res.end(req.method === "HEAD" ? undefined : content);
   });
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("CoinDCX V230 server running on port " + PORT);
+  console.log(`CoinDCX V230 server listening on ${PORT}`);
 });
